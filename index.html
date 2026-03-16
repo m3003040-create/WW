@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Гекса-Штурм: Тактическая Дуэль</title>
+    <style>
+        /* =========================================
+           БАЗОВЫЕ СТИЛИ И ОФОРМЛЕНИЕ
+           ========================================= */
+        :root {
+            --primary-color: #00d2ff;
+            --player-color: #3498db;
+            --bot-color: #e74c3c;
+            --bg-color: #0f172a;
+            --cell-bg: #1e293b;
+            --text-color: #ffffff;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Экранные контейнеры */
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 900px;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .active-screen {
+            display: flex;
+        }
+
+        /* =========================================
+           ГЛАВНОЕ МЕНЮ
+           ========================================= */
+        .title {
+            font-size: 3rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 15px var(--primary-color);
+        }
+
+        .subtitle {
+            font-size: 1.2rem;
+            color: #94a3b8;
+            margin-bottom: 40px;
+            text-align: center;
+        }
+
+        .menu-btn {
+            background: linear-gradient(45deg, #1e293b, #334155);
+            border: 2px solid var(--primary-color);
+            color: white;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 10px;
+            width: 250px;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 10px rgba(0, 210, 255, 0.2);
+        }
+
+        .menu-btn:hover {
+            background: var(--primary-color);
+            color: #000;
+            box-shadow: 0 0 20px var(--primary-color);
+            transform: scale(1.05);
+        }
+
+        .btn-easy { border-color: #2ecc71; }
+        .btn-easy:hover { background: #2ecc71; box-shadow: 0 0 20px #2ecc71; }
+        .btn-med { border-color: #f1c40f; }
+        .btn-med:hover { background: #f1c40f; box-shadow: 0 0 20px #f1c40f; }
+        .btn-hard { border-color: #e74c3c; }
+        .btn-hard:hover { background: #e74c3c; box-shadow: 0 0 20px #e74c3c; }
+
+        /* =========================================
+           ИГРОВОЙ ИНТЕРФЕЙС
+           ========================================= */
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .player-stats { color: var(--player-color); text-shadow: 0 0 10px var(--player-color); }
+        .bot-stats { color: var(--bot-color); text-shadow: 0 0 10px var(--bot-color); }
+        .turn-indicator { color: #f1c40f; }
+
+        /* Игровое поле */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(20, 1fr);
+            grid-template-rows: repeat(10, 1fr);
+            gap: 2px;
+            background-color: #334155;
+            padding: 4px;
+            border-radius: 8px;
+            border: 2px solid #475569;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 100%;
+            aspect-ratio: 2 / 1;
+        }
+
+        .cell {
+            background-color: var(--cell-bg);
+            border-radius: 2px;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .cell:hover {
+            background-color: #334155;
+        }
+
+        /* Состояния клеток */
+        .cell.player {
+            background-color: var(--player-color);
+            box-shadow: 0 0 8px var(--player-color);
+        }
+
+        .cell.bot {
+            background-color: var(--bot-color);
+            box-shadow: 0 0 8px var(--bot-color);
+        }
+
+        /* Базовые зоны (левая и правая колонки) */
+        .cell.base-player { border-left: 3px solid var(--player-color); }
+        .cell.base-bot { border-right: 3px solid var(--bot-color); }
+
+        .game-controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 20px;
+        }
+
+        /* =========================================
+           ЭКРАН ПОБЕДЫ
+           ========================================= */
+        #resultMessage {
+            font-size: 2.5rem;
+            margin-bottom: 30px;
+            text-shadow: 0 0 20px #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="menuScreen" class="screen active-screen">
+        <div class="title">Гекса-Штурм</div>
+        <div class="subtitle">Построй линию от своей базы к вражеской.<br>Опережай ИИ, контролируй энергию.</div>
+        <button class="menu-btn btn-easy" onclick="startGame('easy')">Лёгкая (Учебная)</button>
+        <button class="menu-btn btn-med" onclick="startGame('medium')">Средняя (Тактика)</button>
+        <button class="menu-btn btn-hard" onclick="startGame('hard')">Сложная (Штурм мозга)</button>
+    </div>
+
+    <div id="gameScreen" class="screen">
+        <div class="hud">
+            <div class="player-stats">Энергия: <span id="energyUI">5</span></div>
+            <div class="turn-indicator" id="turnUI">Ваш ход!</div>
+            <div class="bot-stats">Бот: <span id="diffUI">Легкий</span></div>
+        </div>
+        
+        <div class="board" id="board">
+            </div>
+
+        <div class="game-controls">
+            <button class="menu-btn" onclick="endPlayerTurn()" id="endTurnBtn">Завершить ход</button>
+            <button class="menu-btn btn-hard" onclick="returnToMenu()">Сдаться</button>
+        </div>
+    </div>
+
+    <div id="gameOverScreen" class="screen">
+        <div class="title" id="resultMessage">Победа!</div>
+        <button class="menu-btn" onclick="returnToMenu()">В главное меню</button>
+    </div>
+
+    <script>
+        // Константы игры
+        const COLS = 20;
+        const ROWS = 10;
+        const MAX_ENERGY = 5;
+        
+        // Переменные состояния
+        let grid = []; // 0 = пусто, 1 = игрок, 2 = бот
+        let currentEnergy = MAX_ENERGY;
+        let difficulty = 'easy'; // easy, medium, hard
+        let isPlayerTurn = true;
+        let gameOver = false;
+
+        // Элементы DOM
+        const boardEl = document.getElementById('board');
+        const energyUI = document.getElementById('energyUI');
+        const turnUI = document.getElementById('turnUI');
+        const diffUI = document.getElementById('diffUI');
+        const endTurnBtn = document.getElementById('endTurnBtn');
+
+        // Инициализация игры при нажатии кнопки в меню
+        function startGame(selectedDiff) {
+            difficulty = selectedDiff;
+            currentEnergy = MAX_ENERGY;
+            isPlayerTurn = true;
+            gameOver = false;
+            grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+            
+            // Настройка текста сложности
+            const diffNames = { easy: 'Легкий', medium: 'Средний', hard: 'Сложный' };
+            diffUI.innerText = diffNames[difficulty];
+            
+            createBoardUI();
+            updateHUD();
+            switchScreen('gameScreen');
+        }
+
+        // Генерация сетки в HTML
+        function createBoardUI() {
+            boardEl.innerHTML = '';
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    
+                    // Отмечаем визуально базы
+                    if (c === 0) cell.classList.add('base-player');
+                    if (c === COLS - 1) cell.classList.add('base-bot');
+                    
+                    cell.addEventListener('click', () => handleCellClick(r, c));
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        // Обновление интерфейса
+        function updateHUD() {
+            energyUI.innerText = currentEnergy;
+            if (isPlayerTurn) {
+                turnUI.innerText = "Ваш ход (Ставьте точки)";
+                turnUI.style.color = "#2ecc71";
+                endTurnBtn.style.display = "block";
+            } else {
+                turnUI.innerText = "Ход противника...";
+                turnUI.style.color = "#e74c3c";
+                endTurnBtn.style.display = "none";
+            }
+        }
+
+        // Отрисовка состояния массива на экран
+        function renderBoard() {
+            const cells = boardEl.children;
+            for (let i = 0; i < cells.length; i++) {
+                const r = Math.floor(i / COLS);
+                const c = i % COLS;
+                cells[i].className = 'cell'; // Сброс классов
+                if (c === 0) cells[i].classList.add('base-player');
+                if (c === COLS - 1) cells[i].classList.add('base-bot');
+                
+                if (grid[r][c] === 1) cells[i].classList.add('player');
+                if (grid[r][c] === 2) cells[i].classList.add('bot');
+            }
+        }
+
+        // Обработка клика игрока
+        function handleCellClick(r, c) {
+            if (!isPlayerTurn || gameOver || currentEnergy <= 0) return;
+            
+            // Если клетка пустая - ставим точку (цена: 1 энергия)
+            if (grid[r][c] === 0) {
+                grid[r][c] = 1;
+                currentEnergy--;
+                renderBoard();
+                updateHUD();
+                checkWinCondition();
+            }
+        }
+
+        // Игрок завершает ход
+        function endPlayerTurn() {
+            if (!isPlayerTurn || gameOver) return;
+            isPlayerTurn = false;
+            updateHUD();
+            
+            // Небольшая задержка для реалистичности "раздумий" бота
+            setTimeout(executeBotTurn, 800);
+        }
+
+        // =========================================
+        // ЛОГИКА ИСКУССТВЕННОГО ИНТЕЛЛЕКТА (БОТА)
+        // =========================================
+        function executeBotTurn() {
+            if (gameOver) return;
+            
+            let botEnergy = MAX_ENERGY;
+            let placements = 0;
+
+            // Бот делает ходы пока есть энергия (или лимит попыток защиты от зависания)
+            let attempts = 0;
+            while (botEnergy > 0 && attempts < 50 && !gameOver) {
+                let r, c;
+                let placed = false;
+
+                if (difficulty === 'easy') {
+                    // ЛЕГКИЙ: Случайный выбор клетки ближе к своей базе
+                    r = Math.floor(Math.random() * ROWS);
+                    c = Math.floor(Math.random() * (COLS / 2)) + (COLS / 2); // Правая половина
+                } 
+                else if (difficulty === 'medium') {
+                    // СРЕДНИЙ: Строит путь влево, привязываясь к своим точкам
+                    r = Math.floor(Math.random() * ROWS);
+                    // Ищет самую левую свою точку и ставит рядом
+                    let leftMostC = COLS - 1;
+                    let leftMostR = Math.floor(Math.random() * ROWS);
+                    
+                    for(let i=0; i<ROWS; i++) {
+                        for(let j=0; j<COLS; j++) {
+                            if(grid[i][j] === 2 && j < leftMostC) {
+                                leftMostC = j; leftMostR = i;
+                            }
+                        }
+                    }
+                    
+                    // Ставит слева, сверху или снизу от передовой точки
+                    const dirs = [[0, -1], [-1, 0], [1, 0]];
+                    const move = dirs[Math.floor(Math.random() * dirs.length)];
+                    r = leftMostR + move[0];
+                    c = leftMostC + move[1];
+                }
+                else {
+                    // СЛОЖНЫЙ: Анализирует доску, блокирует игрока и рвется вперед
+                    // Находим самую правую точку игрока (наибольшая угроза)
+                    let pRightC = 0, pRightR = 5;
+                    for(let i=0; i<ROWS; i++) {
+                        for(let j=0; j<COLS; j++) {
+                            if(grid[i][j] === 1 && j > pRightC) {
+                                pRightC = j; pRightR = i;
+                            }
+                        }
+                    }
+                    
+                    // 50% шанс блокировать игрока, 50% шанс строить свою линию
+                    if (Math.random() > 0.5 && pRightC > 0) {
+                        r = pRightR + (Math.random() > 0.5 ? 1 : -1);
+                        c = pRightC + 1; // Ставим перед игроком
+                    } else {
+                        r = Math.floor(Math.random() * ROWS);
+                        c = Math.floor(Math.random() * (COLS - 2)) + 1;
+                    }
+                }
+
+                // Проверка валидности хода
+                if (r >= 0 && r < ROWS && c >= 0 && c < COLS && grid[r][c] === 0) {
+                    grid[r][c] = 2;
+                    botEnergy--;
+                    placed = true;
+                    placements++;
+                }
+                attempts++;
+            }
+
+            renderBoard();
+            checkWinCondition();
+            
+            if (!gameOver) {
+                isPlayerTurn = true;
+                currentEnergy = MAX_ENERGY; // Восстановление энергии
+                updateHUD();
+            }
+        }
+
+        // =========================================
+        // ПОИСК ПУТИ (ПРОВЕРКА ПОБЕДЫ ПО АЛГОРИТМУ BFS)
+        // =========================================
+        function checkWinCondition() {
+            // Проверка победы игрока (от колонки 0 до COLS-1)
+            if (isConnected(1, 0, COLS - 1)) {
+                endGame("Вы прорвали оборону! Победа!");
+                return;
+            }
+            // Проверка победы бота (от колонки COLS-1 до 0)
+            if (isConnected(2, COLS - 1, 0)) {
+                endGame("Бот захватил вашу базу! Поражение.");
+                return;
+            }
+        }
+
+        // Поиск в ширину (BFS) для проверки непрерывной линии
+        function isConnected(playerID, startCol, targetCol) {
+            let queue = [];
+            let visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+
+            // Добавляем все стартовые точки в очередь
+            for (let r = 0; r < ROWS; r++) {
+                if (grid[r][startCol] === playerID) {
+                    queue.push([r, startCol]);
+                    visited[r][startCol] = true;
+                }
+            }
+
+            const directions = [ [-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1] ];
+
+            while (queue.length > 0) {
+                let [r, c] = queue.shift();
+
+                // Если достигли целевой колонки
+                if (c === targetCol) return true;
+
+                // Проверяем соседей (включая диагонали для плавных линий)
+                for (let [dr, dc] of directions) {
+                    let nr = r + dr;
+                    let nc = c + dc;
+
+                    if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                        if (!visited[nr][nc] && grid[nr][nc] === playerID) {
+                            visited[nr][nc] = true;
+                            queue.push([nr, nc]);
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        // Окончание игры
+        function endGame(message) {
+            gameOver = true;
+            document.getElementById('resultMessage').innerText = message;
+            
+            // Меняем цвет текста в зависимости от результата
+            if(message.includes("Победа")) {
+                document.getElementById('resultMessage').style.color = "#2ecc71";
+            } else {
+                document.getElementById('resultMessage').style.color = "#e74c3c";
+            }
+            
+            setTimeout(() => {
+                switchScreen('gameOverScreen');
+            }, 1000); // Пауза чтобы увидеть финальный ход
+        }
+
+        // Утилита переключения экранов
+        function switchScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active-screen'));
+            document.getElementById(screenId).classList.add('active-screen');
+        }
+
+        // Возврат в меню
+        function returnToMenu() {
+            switchScreen('menuScreen');
+        }
+    </script>
+</body>
+</html>
